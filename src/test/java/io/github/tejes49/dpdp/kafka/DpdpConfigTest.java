@@ -1,0 +1,89 @@
+package io.github.tejes49.dpdp.kafka;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.apache.kafka.common.config.ConfigException;
+import org.junit.jupiter.api.Test;
+
+import io.github.tejes49.dpdp.detect.PiiType;
+import io.github.tejes49.dpdp.keys.InMemoryKeyStore;
+
+class DpdpConfigTest {
+
+    private static Map<String, Object> props(Object... keyValues) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("bootstrap.servers", "localhost:9092"); // unrelated Kafka settings are ignored
+        for (int i = 0; i < keyValues.length; i += 2) {
+            map.put((String) keyValues[i], keyValues[i + 1]);
+        }
+        return map;
+    }
+
+    @Test
+    void configNamesAreStable() {
+        // These strings are public API: users put them in their properties files.
+        assertEquals("dpdp.subject.field", DpdpConfig.SUBJECT_FIELD);
+        assertEquals("dpdp.detect", DpdpConfig.DETECT);
+        assertEquals("dpdp.keystore.class", DpdpConfig.KEYSTORE_CLASS);
+    }
+
+    @Test
+    void defaultsDetectEverythingWithAnInMemoryKeyStore() {
+        DpdpConfig config = new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "customerId"));
+
+        assertEquals("customerId", config.subjectField());
+        assertEquals(EnumSet.allOf(PiiType.class), config.scanner().enabledTypes());
+        assertInstanceOf(InMemoryKeyStore.class, config.keyStore());
+    }
+
+    @Test
+    void readsAllSettings() {
+        DpdpConfig config = new DpdpConfig(props(
+                DpdpConfig.SUBJECT_FIELD, "customer.id",
+                DpdpConfig.DETECT, "aadhaar, pan",
+                DpdpConfig.KEYSTORE_CLASS, InMemoryKeyStore.class.getName()));
+
+        assertEquals("customer.id", config.subjectField());
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN), config.scanner().enabledTypes());
+        assertInstanceOf(InMemoryKeyStore.class, config.keyStore());
+    }
+
+    @Test
+    void eachCallMakesANewKeyStore() {
+        DpdpConfig config = new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "customerId"));
+
+        assertNotSame(config.keyStore(), config.keyStore());
+    }
+
+    @Test
+    void subjectFieldIsRequired() {
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props()));
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "")));
+    }
+
+    @Test
+    void unknownPiiTypeIsRejected() {
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(
+                DpdpConfig.SUBJECT_FIELD, "customerId",
+                DpdpConfig.DETECT, "AADHAAR,PASSPORT")));
+    }
+
+    @Test
+    void keyStoreClassMustBeAKeyStore() {
+        DpdpConfig wrongType = new DpdpConfig(props(
+                DpdpConfig.SUBJECT_FIELD, "customerId",
+                DpdpConfig.KEYSTORE_CLASS, String.class));
+        assertThrows(ConfigException.class, wrongType::keyStore);
+
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(
+                DpdpConfig.SUBJECT_FIELD, "customerId",
+                DpdpConfig.KEYSTORE_CLASS, "com.example.DoesNotExist")));
+    }
+}
