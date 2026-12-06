@@ -33,8 +33,8 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - [x] Phase 0: Maven project setup, Java 17, JUnit 5, `mvn test` passes
 - [x] Phase 1: PII detectors + unit tests
 - [x] Phase 2: FieldEncryptor + tests (roundtrip, random IV, wrong key fails, tamper fails)
-- [ ] Phase 3: KeyStore + InMemoryKeyStore + forget() + ErasureListener + thread-safety test  <-- NEXT
-- [ ] Phase 4: DpdpSerializer / DpdpDeserializer for JSON (nested fields too)
+- [x] Phase 3: KeyStore + InMemoryKeyStore + forget() + ErasureListener + thread-safety test
+- [ ] Phase 4: DpdpSerializer / DpdpDeserializer for JSON (nested fields too)  <-- NEXT
 - [ ] Phase 5: KafkaKeyStore + Testcontainers integration test (*IT.java, failsafe plugin)
 - [ ] Phase 6: README, docker-compose demo, GitHub Actions CI, publish 0.1.0 to Maven Central
 
