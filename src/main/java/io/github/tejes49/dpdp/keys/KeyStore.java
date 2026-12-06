@@ -46,6 +46,9 @@ public interface KeyStore {
     boolean forget(String subjectId);
 
     /**
+     * Tells whether the subject was erased. Use it to tell "erased" apart from "key missing"
+     * when {@link #find} returns empty.
+     *
      * @param subjectId the person's ID; must not be null or empty
      * @return {@code true} if {@link #forget} was called for this subject
      */

@@ -8,9 +8,12 @@ public class SubjectErasedException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 
+    /** The ID of the erased person. */
     private final String subjectId;
 
     /**
+     * Creates the exception for an erased subject.
+     *
      * @param subjectId the erased person's ID
      */
     public SubjectErasedException(String subjectId) {
@@ -19,6 +22,8 @@ public class SubjectErasedException extends RuntimeException {
     }
 
     /**
+     * Returns which subject was erased.
+     *
      * @return the erased person's ID
      */
     public String getSubjectId() {

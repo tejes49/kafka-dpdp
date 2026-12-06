@@ -51,6 +51,8 @@ public final class PiiScanner {
     }
 
     /**
+     * Creates a scanner for Aadhaar, PAN, UPI and phone numbers.
+     *
      * @return a scanner that checks every built-in type
      */
     public static PiiScanner allTypes() {
@@ -104,6 +106,8 @@ public final class PiiScanner {
     }
 
     /**
+     * Tells which kinds of personal data this scanner looks for.
+     *
      * @return the types this scanner checks (read-only)
      */
     public Set<PiiType> enabledTypes() {

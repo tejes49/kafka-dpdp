@@ -23,6 +23,10 @@ public final class AadhaarDetector implements PiiDetector {
     // \1 means "the same separator as the first one", so "2345 6789-0124" does not match.
     private static final Pattern FORMAT = Pattern.compile("[2-9]\\d{3}([ -]?)\\d{4}\\1\\d{4}");
 
+    /** Creates an Aadhaar detector. It has no state, so one instance can be shared by all threads. */
+    public AadhaarDetector() {
+    }
+
     @Override
     public PiiType type() {
         return PiiType.AADHAAR;

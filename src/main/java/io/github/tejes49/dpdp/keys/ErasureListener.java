@@ -15,6 +15,8 @@ import java.time.Instant;
 public interface ErasureListener {
 
     /**
+     * Called once, right after the subject's key was deleted.
+     *
      * @param subjectId the person whose key was deleted
      * @param erasedAt  when it was deleted
      */

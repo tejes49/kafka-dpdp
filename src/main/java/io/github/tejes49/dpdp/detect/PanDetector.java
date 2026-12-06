@@ -24,6 +24,10 @@ public final class PanDetector implements PiiDetector {
     //  [A-Z]           check letter
     private static final Pattern FORMAT = Pattern.compile("[A-Z]{3}[ABCFGHJLPT][A-Z]\\d{4}[A-Z]");
 
+    /** Creates a PAN detector. It has no state, so one instance can be shared by all threads. */
+    public PanDetector() {
+    }
+
     @Override
     public PiiType type() {
         return PiiType.PAN;

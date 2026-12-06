@@ -23,6 +23,10 @@ public final class PhoneDetector implements PiiDetector {
     private static final Pattern FORMAT =
             Pattern.compile("(?:(?:\\+91|91|0)[ -]?)?[6-9]\\d{4}[ -]?\\d{5}");
 
+    /** Creates a mobile number detector. It has no state, so one instance can be shared by all threads. */
+    public PhoneDetector() {
+    }
+
     @Override
     public PiiType type() {
         return PiiType.PHONE;

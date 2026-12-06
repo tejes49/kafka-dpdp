@@ -12,6 +12,8 @@ package io.github.tejes49.dpdp.detect;
 public interface PiiDetector {
 
     /**
+     * Tells which kind of personal data this detector looks for.
+     *
      * @return the kind of personal data this detector finds
      */
     PiiType type();

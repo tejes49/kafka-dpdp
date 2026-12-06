@@ -24,6 +24,10 @@ public final class UpiDetector implements PiiDetector {
     private static final Pattern FORMAT =
             Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9._-]{1,255}@[a-zA-Z]{2,64}");
 
+    /** Creates a UPI ID detector. It has no state, so one instance can be shared by all threads. */
+    public UpiDetector() {
+    }
+
     @Override
     public PiiType type() {
         return PiiType.UPI;

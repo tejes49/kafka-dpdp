@@ -56,6 +56,8 @@ public final class DpdpConfig extends AbstractConfig {
                     "KeyStore implementation with a public no-argument constructor");
 
     /**
+     * Reads and checks the {@code dpdp.*} settings.
+     *
      * @param props the producer or consumer properties; unrelated keys are ignored
      * @throws ConfigException if a setting is missing or invalid
      */
@@ -64,6 +66,8 @@ public final class DpdpConfig extends AbstractConfig {
     }
 
     /**
+     * Returns the JSON field that holds the subject ID. Only the serializer needs it.
+     *
      * @return the subject field path, e.g. {@code customer.id}
      * @throws ConfigException if {@value #SUBJECT_FIELD} is not set
      */
@@ -77,6 +81,8 @@ public final class DpdpConfig extends AbstractConfig {
     }
 
     /**
+     * Creates a scanner for the types listed in {@value #DETECT}.
+     *
      * @return a scanner for the configured PII types
      */
     public PiiScanner scanner() {
@@ -103,6 +109,9 @@ public final class DpdpConfig extends AbstractConfig {
     }
 
     /**
+     * Returns a copy of the definition of every {@code dpdp.*} setting: names, types,
+     * defaults and descriptions. Useful for generating documentation.
+     *
      * @return the definition of every setting, for documentation tools
      */
     public static ConfigDef configDef() {
