@@ -94,22 +94,41 @@ public final class KafkaKeyStore implements KeyStore, Configurable, Closeable {
     public static final String REPLICATION_FACTOR_CONFIG = "dpdp.keystore.topic.replication.factor";
     /** How long to wait for Kafka at start and per operation. Default 30000 ms. */
     public static final String TIMEOUT_MS_CONFIG = "dpdp.keystore.timeout.ms";
+    /**
+     * The topic's {@code min.compaction.lag.ms} when it is created: how long every record is
+     * kept before compaction may remove it. This is the time window in which a lost race
+     * between instances can still be healed (even if all instances were down for a while).
+     * Default {@value #DEFAULT_MIN_COMPACTION_LAG_MS} ms (7 days). The price: an erased
+     * subject's old wrapped key can stay on disk for up to this long (see the README).
+     */
+    public static final String MIN_COMPACTION_LAG_MS_CONFIG = "dpdp.keystore.topic.min.compaction.lag.ms";
 
     /** The default topic name. */
     public static final String DEFAULT_TOPIC = "dpdp-keys";
+    /** Default for {@link #MIN_COMPACTION_LAG_MS_CONFIG}: 7 days. */
+    public static final long DEFAULT_MIN_COMPACTION_LAG_MS = 7L * 24 * 60 * 60 * 1000;
+
+    private static final long ONE_HOUR_MS = 60L * 60 * 1000;
+    private static final long ONE_DAY_MS = 24 * ONE_HOUR_MS;
 
     /**
      * Settings for a newly created topic. Compaction keeps only the last record per subject,
      * so an erased subject's old wrapped key is physically removed:
-     * segments roll every hour, and compaction must happen within 24 hours.
-     * A record is kept at least 1 hour, which leaves time to heal a race between instances.
+     * <ul>
+     *   <li>min.compaction.lag.ms: every record is kept at least this long (healing window);</li>
+     *   <li>max.compaction.lag.ms: compaction must happen within this time. Kafka requires
+     *       it to be at least the min, so it is {@code max(min, 24 hours)};</li>
+     *   <li>segments roll every hour, so records become eligible for compaction.</li>
+     * </ul>
      */
-    static final Map<String, String> TOPIC_SETTINGS = Map.of(
-            TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_COMPACT,
-            TopicConfig.SEGMENT_MS_CONFIG, "3600000",
-            TopicConfig.MIN_COMPACTION_LAG_MS_CONFIG, "3600000",
-            TopicConfig.MAX_COMPACTION_LAG_MS_CONFIG, "86400000",
-            TopicConfig.MIN_CLEANABLE_DIRTY_RATIO_CONFIG, "0.01");
+    static Map<String, String> topicSettings(long minCompactionLagMs) {
+        return Map.of(
+                TopicConfig.CLEANUP_POLICY_CONFIG, TopicConfig.CLEANUP_POLICY_COMPACT,
+                TopicConfig.SEGMENT_MS_CONFIG, String.valueOf(ONE_HOUR_MS),
+                TopicConfig.MIN_COMPACTION_LAG_MS_CONFIG, String.valueOf(minCompactionLagMs),
+                TopicConfig.MAX_COMPACTION_LAG_MS_CONFIG, String.valueOf(Math.max(minCompactionLagMs, ONE_DAY_MS)),
+                TopicConfig.MIN_CLEANABLE_DIRTY_RATIO_CONFIG, "0.01");
+    }
 
     private static final ConfigDef CONFIG_DEF = new ConfigDef()
             .define(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, Type.LIST, ConfigDef.NO_DEFAULT_VALUE,
@@ -121,7 +140,11 @@ public final class KafkaKeyStore implements KeyStore, Configurable, Closeable {
             .define(REPLICATION_FACTOR_CONFIG, Type.SHORT, (short) -1, KafkaKeyStore::validateReplication,
                     Importance.MEDIUM, "Replication factor when the key topic is created; -1 = broker default")
             .define(TIMEOUT_MS_CONFIG, Type.LONG, 30_000L, ConfigDef.Range.atLeast(1),
-                    Importance.LOW, "Max wait for Kafka at start and per operation");
+                    Importance.LOW, "Max wait for Kafka at start and per operation")
+            .define(MIN_COMPACTION_LAG_MS_CONFIG, Type.LONG, DEFAULT_MIN_COMPACTION_LAG_MS,
+                    ConfigDef.Range.atLeast(0), Importance.MEDIUM,
+                    "min.compaction.lag.ms of a newly created key topic: the window for healing a race "
+                    + "between instances, and how long an erased subject's old wrapped key may stay on disk");
 
     private static final Logger LOG = System.getLogger(KafkaKeyStore.class.getName());
     private static final int LOCK_STRIPES = 64;
@@ -299,7 +322,7 @@ public final class KafkaKeyStore implements KeyStore, Configurable, Closeable {
         try {
             admin = Admin.create(connection);
             partitions = ensureCompactedTopic(config.getInt(PARTITIONS_CONFIG),
-                    config.getShort(REPLICATION_FACTOR_CONFIG));
+                    config.getShort(REPLICATION_FACTOR_CONFIG), config.getLong(MIN_COMPACTION_LAG_MS_CONFIG));
             producer = new KafkaProducer<>(producerSettings(connection), new StringSerializer(),
                     new ByteArraySerializer());
             consumer = new KafkaConsumer<>(consumerSettings(connection), new StringDeserializer(),
@@ -328,9 +351,10 @@ public final class KafkaKeyStore implements KeyStore, Configurable, Closeable {
     }
 
     /** Creates the topic if missing, then checks it is compacted. Returns its partitions. */
-    private List<TopicPartition> ensureCompactedTopic(int partitionCount, short replication) {
+    private List<TopicPartition> ensureCompactedTopic(int partitionCount, short replication, long minCompactionLagMs) {
         NewTopic newTopic = new NewTopic(topic, Optional.of(partitionCount),
-                replication == -1 ? Optional.empty() : Optional.of(replication)).configs(TOPIC_SETTINGS);
+                replication == -1 ? Optional.empty() : Optional.of(replication))
+                .configs(topicSettings(minCompactionLagMs));
         try {
             admin.createTopics(List.of(newTopic)).all().get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             LOG.log(Level.INFO, "Created compacted key topic {0}", topic);
@@ -351,6 +375,12 @@ public final class KafkaKeyStore implements KeyStore, Configurable, Closeable {
         if (!TopicConfig.CLEANUP_POLICY_COMPACT.equals(policy.strip())) {
             throw new KafkaException("Key topic " + topic + " must have cleanup.policy=compact but has '"
                     + policy + "': with 'delete', keys would expire and all data would become unreadable");
+        }
+        // Settings only apply when the topic is created; tell the operator if an existing one differs.
+        String actualLag = topicConfig.get(TopicConfig.MIN_COMPACTION_LAG_MS_CONFIG).value();
+        if (!String.valueOf(minCompactionLagMs).equals(actualLag)) {
+            LOG.log(Level.WARNING, "Key topic {0} already exists with min.compaction.lag.ms={1}, not the configured {2}; "
+                    + "change it with kafka-configs.sh --alter if needed", topic, actualLag, minCompactionLagMs);
         }
         TopicDescription description = adminGet(admin.describeTopics(List.of(topic)).allTopicNames()).get(topic);
         return description.partitions().stream()

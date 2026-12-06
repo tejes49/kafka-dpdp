@@ -147,9 +147,26 @@ class KafkaKeyStoreIT {
         try (Admin admin = Admin.create(connection())) {
             ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
             Config config = admin.describeConfigs(List.of(resource)).all().get().get(resource);
-            for (Map.Entry<String, String> expected : KafkaKeyStore.TOPIC_SETTINGS.entrySet()) {
+            Map<String, String> settings = KafkaKeyStore.topicSettings(KafkaKeyStore.DEFAULT_MIN_COMPACTION_LAG_MS);
+            for (Map.Entry<String, String> expected : settings.entrySet()) {
                 assertEquals(expected.getValue(), config.get(expected.getKey()).value(), expected.getKey());
             }
+            assertEquals("604800000", config.get(TopicConfig.MIN_COMPACTION_LAG_MS_CONFIG).value(), "7 days");
+        }
+    }
+
+    @Test
+    void minCompactionLagCanBeConfigured() throws Exception {
+        Map<String, Object> config = new HashMap<>(connection());
+        config.put(KafkaKeyStore.TOPIC_CONFIG, topic);
+        config.put(KafkaKeyStore.MIN_COMPACTION_LAG_MS_CONFIG, "172800000"); // 2 days, as a properties-file string
+        toClose.add(new KafkaKeyStore(config, masterKey));
+
+        try (Admin admin = Admin.create(connection())) {
+            ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC, topic);
+            Config topicConfig = admin.describeConfigs(List.of(resource)).all().get().get(resource);
+            assertEquals("172800000", topicConfig.get(TopicConfig.MIN_COMPACTION_LAG_MS_CONFIG).value());
+            assertEquals("172800000", topicConfig.get(TopicConfig.MAX_COMPACTION_LAG_MS_CONFIG).value());
         }
     }
 
