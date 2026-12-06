@@ -16,6 +16,11 @@
     <maven.compiler.release>17</maven.compiler.release>
     <kafka.version>4.4.0</kafka.version>
     <jackson.version>2.23.0</jackson.version>
+    <!-- Must match the slf4j-api version that kafka-clients uses (mvn dependency:tree). -->
+    <slf4j.version>1.7.36</slf4j.version>
+    <testcontainers.version>2.0.5</testcontainers.version>
+    <!-- surefire runs unit tests (*Test), failsafe runs integration tests (*IT); keep them in step. -->
+    <surefire.version>3.6.1</surefire.version>
   </properties>
 
   <dependencyManagement>
@@ -54,6 +59,27 @@
       <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- Prints Kafka's log messages during tests (and removes the SLF4J "NOP logger" warning).
+         Test scope only: apps that use this library pick their own logging backend. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>${slf4j.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- Starts a real Kafka broker in Docker for the integration tests (*IT.java). -->
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-kafka</artifactId>
+      <version>${testcontainers.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-junit-jupiter</artifactId>
+      <version>${testcontainers.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
@@ -75,7 +101,11 @@
         </plugin>
         <plugin>
           <artifactId>maven-surefire-plugin</artifactId>
-          <version>3.3.0</version>
+          <version>${surefire.version}</version>
+        </plugin>
+        <plugin>
+          <artifactId>maven-failsafe-plugin</artifactId>
+          <version>${surefire.version}</version>
         </plugin>
         <plugin>
           <artifactId>maven-jar-plugin</artifactId>
@@ -100,5 +130,28 @@
         </plugin>
       </plugins>
     </pluginManagement>
+
+    <plugins>
+      <!-- Integration tests: classes named *IT.java, run by "mvn verify" (not by "mvn test").
+           They need Docker, because Testcontainers starts a real Kafka broker. -->
+      <plugin>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <environmentVariables>
+            <!-- TEST-ONLY master key, random, used only against the throwaway Docker broker.
+                 Never use it for real data. -->
+            <DPDP_MASTER_KEY>7FtTmOkHJfGm73KNOFPkde8roO7sEsqCBYw2uLOrs4E=</DPDP_MASTER_KEY>
+          </environmentVariables>
+        </configuration>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
   </build>
 </project>

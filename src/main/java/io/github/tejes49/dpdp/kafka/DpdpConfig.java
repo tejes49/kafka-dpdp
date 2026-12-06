@@ -25,7 +25,8 @@ import io.github.tejes49.dpdp.keys.KeyStore;
 public final class DpdpConfig extends AbstractConfig {
 
     /**
-     * Required. The JSON field that holds the subject (person) ID, for example
+     * Required by {@link DpdpSerializer}; not used by {@link DpdpDeserializer}, which reads the
+     * subject ID from each encrypted value. The JSON field that holds the subject (person) ID, for example
      * {@code customerId}. Use dots for nested fields: {@code customer.id}.
      * It must be an opaque ID, not personal data such as a phone number.
      */
@@ -37,13 +38,16 @@ public final class DpdpConfig extends AbstractConfig {
     /**
      * The {@link KeyStore} class to use; it needs a public no-argument constructor.
      * Default: {@link InMemoryKeyStore} (keys are lost on restart, so for tests and demos only).
+     * For production use {@code io.github.tejes49.dpdp.keys.KafkaKeyStore}, which reads
+     * {@code bootstrap.servers} from the same properties and the master key from the
+     * {@code DPDP_MASTER_KEY} environment variable.
      */
     public static final String KEYSTORE_CLASS = "dpdp.keystore.class";
 
     static final String DETECT_DEFAULT = "AADHAAR,PAN,UPI,PHONE";
 
     private static final ConfigDef DEFINITION = new ConfigDef()
-            .define(SUBJECT_FIELD, Type.STRING, ConfigDef.NO_DEFAULT_VALUE,
+            .define(SUBJECT_FIELD, Type.STRING, null,
                     new ConfigDef.NonEmptyString(), Importance.HIGH,
                     "JSON field holding the subject ID; dots for nested fields, e.g. customer.id")
             .define(DETECT, Type.STRING, DETECT_DEFAULT, DpdpConfig::validateDetect,
@@ -61,9 +65,15 @@ public final class DpdpConfig extends AbstractConfig {
 
     /**
      * @return the subject field path, e.g. {@code customer.id}
+     * @throws ConfigException if {@value #SUBJECT_FIELD} is not set
      */
     public String subjectField() {
-        return getString(SUBJECT_FIELD);
+        String field = getString(SUBJECT_FIELD);
+        if (field == null) {
+            throw new ConfigException("Missing required configuration \"" + SUBJECT_FIELD
+                    + "\": the JSON field holding the subject ID, e.g. customerId");
+        }
+        return field;
     }
 
     /**
@@ -74,15 +84,21 @@ public final class DpdpConfig extends AbstractConfig {
     }
 
     /**
+     * Creates the configured key store. If the class implements Kafka's {@code Configurable}
+     * (like {@code KafkaKeyStore}), its {@code configure} method gets all the properties.
+     * The caller owns the result and should close it if it is {@link AutoCloseable}.
+     *
      * @return a new instance of the configured key store
-     * @throws ConfigException if the class is not a {@link KeyStore} or cannot be created
+     * @throws ConfigException if the class is not a {@link KeyStore} or cannot be created or started
      */
     public KeyStore keyStore() {
         try {
             return getConfiguredInstance(KEYSTORE_CLASS, KeyStore.class);
         } catch (RuntimeException e) {
-            throw new ConfigException(KEYSTORE_CLASS, getClass(KEYSTORE_CLASS).getName(),
+            ConfigException error = new ConfigException(KEYSTORE_CLASS, getClass(KEYSTORE_CLASS).getName(),
                     "cannot create a KeyStore from this class: " + e.getMessage());
+            error.initCause(e); // keep the real reason (e.g. Kafka unreachable, master key missing)
+            throw error;
         }
     }
 

@@ -52,6 +52,7 @@ public class DpdpSerializer implements Serializer<Object> {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private KeyStore keyStore;
+    private boolean ownsKeyStore; // true when we created it, so we must close it
     private PiiScanner scanner;
     private String[] subjectPath;
 
@@ -73,7 +74,22 @@ public class DpdpSerializer implements Serializer<Object> {
     @Override
     public void configure(Map<String, ?> configs, boolean isKey) {
         DpdpConfig config = new DpdpConfig(configs);
-        setUp(config.keyStore(), config.scanner(), config.subjectField());
+        String subjectField = config.subjectField(); // check settings before starting a key store
+        PiiScanner configuredScanner = config.scanner();
+        setUp(config.keyStore(), configuredScanner, subjectField);
+        this.ownsKeyStore = true;
+    }
+
+    /** Closes the key store if this serializer created it through {@link #configure}. */
+    @Override
+    public void close() {
+        if (ownsKeyStore && keyStore instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                throw new SerializationException("Could not close the key store", e);
+            }
+        }
     }
 
     private void setUp(KeyStore keyStore, PiiScanner scanner, String subjectField) {

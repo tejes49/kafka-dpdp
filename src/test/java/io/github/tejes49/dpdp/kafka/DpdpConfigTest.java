@@ -63,8 +63,14 @@ class DpdpConfigTest {
     }
 
     @Test
-    void subjectFieldIsRequired() {
-        assertThrows(ConfigException.class, () -> new DpdpConfig(props()));
+    void subjectFieldIsOptionalUntilItIsAskedFor() {
+        DpdpConfig noSubject = new DpdpConfig(props()); // fine for the deserializer
+
+        assertThrows(ConfigException.class, noSubject::subjectField); // what the serializer calls
+    }
+
+    @Test
+    void emptySubjectFieldIsRejected() {
         assertThrows(ConfigException.class, () -> new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "")));
     }
 

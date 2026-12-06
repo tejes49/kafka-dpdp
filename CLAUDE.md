@@ -34,9 +34,11 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - [x] Phase 1: PII detectors + unit tests
 - [x] Phase 2: FieldEncryptor + tests (roundtrip, random IV, wrong key fails, tamper fails)
 - [x] Phase 3: KeyStore + InMemoryKeyStore + forget() + ErasureListener + thread-safety test
-- [ ] Phase 4: DpdpSerializer / DpdpDeserializer for JSON (nested fields too)  <-- NEXT
-- [ ] Phase 5: KafkaKeyStore + Testcontainers integration test (*IT.java, failsafe plugin)
-- [ ] Phase 6: README, docker-compose demo, GitHub Actions CI, publish 0.1.0 to Maven Central
+- [x] Phase 4: DpdpSerializer / DpdpDeserializer for JSON (nested fields too)
+- [x] Phase 5: KafkaKeyStore + Testcontainers integration test (*IT.java, failsafe plugin)
+- [ ] Phase 6: README, docker-compose demo, GitHub Actions CI, publish 0.1.0 to Maven Central  <-- NEXT
+
+Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn verify`.
 
 Minimum version to publish first (0.1.0): Phases 1-4 with Aadhaar + PAN and InMemoryKeyStore.
 
