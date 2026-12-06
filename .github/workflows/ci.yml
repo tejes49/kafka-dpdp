@@ -1,0 +1,33 @@
+name: CI
+
+# Runs the unit tests and the Docker integration tests on every push and pull request.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 17 = the minimum the library supports; 21 = current LTS, to catch surprises early.
+        java: [ '17', '21' ]
+    name: mvn verify (Java ${{ matrix.java }})
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      # verify = compile, unit tests (surefire), jar, integration tests with Testcontainers
+      # (failsafe). GitHub's Ubuntu runners have Docker, so the real Kafka broker can start.
+      # The "release" profile is not active, so no GPG key is needed here.
+      - name: Build and test
+        run: mvn -B -ntp verify

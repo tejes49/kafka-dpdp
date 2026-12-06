@@ -5,11 +5,38 @@
 
   <groupId>io.github.tejes49</groupId>
   <artifactId>kafka-dpdp</artifactId>
-  <version>1.0-SNAPSHOT</version>
+  <version>0.1.0</version>
+  <packaging>jar</packaging>
 
+  <!-- Project information. Maven Central rejects a release without name, description, url,
+       licenses, developers and scm. -->
   <name>kafka-dpdp</name>
-  <!-- FIXME change it to the project's website -->
-  <url>http://www.example.com</url>
+  <description>Protects Indian personal data (Aadhaar, PAN, UPI, phone) in Apache Kafka with per-subject
+    AES-256-GCM field encryption, and supports DPDP Act right to erasure through crypto-shredding.</description>
+  <url>https://github.com/tejes49/kafka-dpdp</url>
+
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>tejes49</id>
+      <name>tejes49</name>
+      <url>https://github.com/tejes49</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/tejes49/kafka-dpdp.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/tejes49/kafka-dpdp.git</developerConnection>
+    <url>https://github.com/tejes49/kafka-dpdp</url>
+    <tag>HEAD</tag>
+  </scm>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -154,4 +181,78 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Release build for Maven Central. Only active with "-P release", so normal builds
+         (mvn test / mvn verify, CI) need no GPG key and no Central account.
+         Release with:  mvn -P release clean deploy -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <!-- kafka-dpdp-0.1.0-sources.jar: required by Central. -->
+          <plugin>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+
+          <!-- kafka-dpdp-0.1.0-javadoc.jar: required by Central. -->
+          <plugin>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <configuration>
+              <release>${maven.compiler.release}</release>
+            </configuration>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+
+          <!-- Signs every file (.asc) with your GPG key: required by Central.
+               Runs in the "verify" phase. -->
+          <plugin>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+
+          <!-- Uploads the bundle to https://central.sonatype.com during "deploy".
+               Credentials: a <server> with id "central" in ~/.m2/settings.xml (a user token,
+               never in this file). autoPublish=false: you check the upload in the Central
+               Portal and press "Publish" yourself; a release can never be deleted. -->
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>false</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
