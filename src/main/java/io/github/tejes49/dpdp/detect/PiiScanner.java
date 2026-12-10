@@ -124,6 +124,36 @@ public final class PiiScanner {
         return enabled;
     }
 
+    /**
+     * Finds every piece of enabled personal data inside a longer text, such as a comment or
+     * an address field. Whole-value checking with {@link #scan} is not affected.
+     *
+     * <p>Every enabled detector looks through the text (see {@link PiiDetector#findAll}).
+     * When matches of different types overlap, one is kept:
+     * <ol>
+     *   <li>the <b>longest</b> match wins, so a GSTIN (15 characters) beats the PAN inside it,
+     *       and {@code +91 98765 43210} beats {@code 98765 43210};</li>
+     *   <li>for equal length, the type checked first by {@link #scan} wins
+     *       (Aadhaar, GSTIN, PAN, UPI, Phone), so a 12-digit value that is both an Aadhaar and
+     *       {@code 91} + a mobile number is reported as Aadhaar, as in {@code scan}.</li>
+     * </ol>
+     *
+     * @param text any text, may be {@code null}
+     * @return the matches, from left to right, none overlapping; empty if none or {@code text} is null
+     * @since 0.2.0
+     */
+    public List<PiiMatch> findAll(String text) {
+        if (text == null || text.isEmpty()) {
+            return List.of();
+        }
+        List<PiiMatch> all = new java.util.ArrayList<>();
+        for (PiiDetector detector : detectors) {
+            all.addAll(detector.findAll(text));
+        }
+        List<PiiType> order = checkOrder();
+        return TextMatching.resolveOverlaps(all, m -> order.indexOf(m.type()));
+    }
+
     /** For tests: the enabled types in the order they are checked. */
     List<PiiType> checkOrder() {
         return detectors.stream().map(PiiDetector::type).collect(Collectors.toUnmodifiableList());

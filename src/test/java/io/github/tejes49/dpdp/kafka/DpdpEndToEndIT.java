@@ -3,7 +3,6 @@ package io.github.tejes49.dpdp.kafka;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -23,7 +22,6 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.testcontainers.junit.jupiter.Container;
@@ -33,13 +31,15 @@ import org.testcontainers.kafka.KafkaContainer;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import io.github.tejes49.dpdp.keys.KafkaKeyStore;
-import io.github.tejes49.dpdp.keys.MasterKey;
 
 /**
  * The whole library, set up only through properties, the way a real app would:
  * producer with DpdpSerializer, consumer with DpdpDeserializer, both using
- * dpdp.keystore.class=KafkaKeyStore. The producer, the consumer and the "erasure service"
- * each have their own KafkaKeyStore, as if they were separate applications.
+ * dpdp.keystore.class pointing to a KafkaKeyStore. The producer, the consumer and the
+ * "erasure service" each have their own KafkaKeyStore, as if they were separate applications.
+ *
+ * <p>They use {@link TestKafkaKeyStore}, which is a KafkaKeyStore with a master key made fresh
+ * for this test run, so no master key is stored in the project or needed in the environment.
  */
 @Testcontainers
 @Timeout(120)
@@ -56,16 +56,10 @@ class DpdpEndToEndIT {
     private final String dataTopic = "customers-" + UUID.randomUUID();
     private final String keyTopic = "dpdp-keys-" + UUID.randomUUID();
 
-    @BeforeAll
-    static void needsMasterKey() {
-        // Set by the failsafe plugin in pom.xml (test-only key).
-        assumeTrue(System.getenv(MasterKey.ENV_VAR) != null, "DPDP_MASTER_KEY not set; run with mvn verify");
-    }
-
     private Map<String, Object> common() {
         Map<String, Object> props = new HashMap<>();
         props.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers());
-        props.put(DpdpConfig.KEYSTORE_CLASS, KafkaKeyStore.class.getName());
+        props.put(DpdpConfig.KEYSTORE_CLASS, TestKafkaKeyStore.class.getName());
         props.put(KafkaKeyStore.TOPIC_CONFIG, keyTopic);
         return props;
     }
@@ -129,9 +123,8 @@ class DpdpEndToEndIT {
         assertEquals("234567890124", decrypted.get("aadhaar").asText());
         assertEquals("ABCPE1234F", decrypted.at("/kyc/pan").asText());
 
-        // 4. Erasure service (another KafkaKeyStore, master key from DPDP_MASTER_KEY).
-        try (KafkaKeyStore eraser = new KafkaKeyStore()) {
-            eraser.configure(common());
+        // 4. Erasure service (another KafkaKeyStore, same master key).
+        try (KafkaKeyStore eraser = new KafkaKeyStore(common(), TestKafkaKeyStore.MASTER_KEY)) {
             assertTrue(eraser.forget("C-1001"));
         }
 

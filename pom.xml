@@ -163,13 +163,6 @@
            They need Docker, because Testcontainers starts a real Kafka broker. -->
       <plugin>
         <artifactId>maven-failsafe-plugin</artifactId>
-        <configuration>
-          <environmentVariables>
-            <!-- TEST-ONLY master key, random, used only against the throwaway Docker broker.
-                 Never use it for real data. -->
-            <DPDP_MASTER_KEY>7FtTmOkHJfGm73KNOFPkde8roO7sEsqCBYw2uLOrs4E=</DPDP_MASTER_KEY>
-          </environmentVariables>
-        </configuration>
         <executions>
           <execution>
             <goals>

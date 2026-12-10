@@ -28,7 +28,7 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - Crypto: only Java built-ins (AES/GCM/NoPadding, SecureRandom, KeyGenerator). Never invent crypto.
 
 ## Packages
-- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, GstinDetector (0.2.0, opt-in, mod-36 check character, checked before PAN), PiiScanner. Planned for 0.2.0: `PiiDetector.findAll(text)` for matches inside free text
+- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, GstinDetector (0.2.0, opt-in, mod-36 check character, checked before PAN), PiiScanner. `findAll(text)` (0.2.0) finds PII inside free text and returns `PiiMatch` positions
 - `crypto/`  FieldEncryptor (AES-256-GCM, random 12-byte IV, Base64). Stored format: `enc:v1:<subjectId>:<base64(iv+ciphertext)>` (must stay readable in every later version)
 - `keys/`    KeyStore interface (getOrCreate, find -> Optional, forget, isForgotten), InMemoryKeyStore, KafkaKeyStore (compacted topic `dpdp-keys`, ERASED marker record on forget (not a tombstone), keys wrapped with a master key from `DPDP_MASTER_KEY`)
 - `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class). `dpdp.detect` also accepts GSTIN since 0.2.0 (not in the default). Planned for 0.2.0: `dpdp.freetext.enabled` (default false)
@@ -40,10 +40,11 @@ Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn 
   - 15 characters: 2-digit state code, the 10-character PAN inside it, an entity number, usually `Z`, and a mod-36 check character.
   - Ordered before PAN in PiiScanner, because a GSTIN contains a PAN.
   - Decision: GSTIN is opt-in. Default `dpdp.detect` and `PiiScanner.allTypes()` stay the four 0.1.0 types.
-- [ ] Step 2: `findAll(String text)` as a default method on PiiDetector  <-- NEXT
-  - Returns every match with its start and end position. Uses digit/word boundaries.
-  - Resolves overlaps: the longest match wins, and a GSTIN wins over the PAN inside it.
-- [ ] Step 3: `dpdp.freetext.enabled`, default false
+- [x] Step 2: `findAll(String text)` as a default method on PiiDetector
+  - Returns every match (`PiiMatch`: type, start, end). Uses digit/word boundaries; `-._@/` glue a token together, `:` does not.
+  - `PiiScanner.findAll` resolves overlaps: the longest match wins (GSTIN beats the PAN inside it); for equal length, scan order wins.
+  - Known limit for Step 3: a plain 10-digit number starting 6-9 (e.g. an order number) is found as PHONE.
+- [ ] Step 3: `dpdp.freetext.enabled`, default false  <-- NEXT
   - When on, the serializer encrypts only the PII part of text fields, using an inline token. The deserializer decrypts tokens inside text and shows `[ERASED]` for forgotten subjects.
   - Must limit false matches, especially phone numbers.
 - [ ] Step 4: Backward-compatibility test
