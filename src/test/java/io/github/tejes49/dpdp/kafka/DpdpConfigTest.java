@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -32,6 +33,36 @@ class DpdpConfigTest {
         assertEquals("dpdp.subject.field", DpdpConfig.SUBJECT_FIELD);
         assertEquals("dpdp.detect", DpdpConfig.DETECT);
         assertEquals("dpdp.keystore.class", DpdpConfig.KEYSTORE_CLASS);
+        assertEquals("dpdp.freetext.enabled", DpdpConfig.FREETEXT_ENABLED);
+        assertEquals("dpdp.freetext.detect", DpdpConfig.FREETEXT_DETECT);
+    }
+
+    @Test
+    void freeTextIsOffByDefault() {
+        assertTrue(new DpdpConfig(props()).freeTextScanner().isEmpty());
+        assertTrue(new DpdpConfig(props(DpdpConfig.FREETEXT_DETECT, "PAN")).freeTextScanner().isEmpty(),
+                "the type list alone does not turn it on");
+    }
+
+    @Test
+    void freeTextUsesTheDetectListUnlessItHasItsOwn() {
+        DpdpConfig same = new DpdpConfig(props(DpdpConfig.FREETEXT_ENABLED, "true", DpdpConfig.DETECT, "AADHAAR,PAN"));
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN), same.freeTextScanner().orElseThrow().enabledTypes());
+
+        DpdpConfig own = new DpdpConfig(props(DpdpConfig.FREETEXT_ENABLED, true,
+                DpdpConfig.FREETEXT_DETECT, "aadhaar, pan, upi"));
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN, PiiType.UPI),
+                own.freeTextScanner().orElseThrow().enabledTypes());
+        // The whole-field list is not affected.
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN, PiiType.UPI, PiiType.PHONE),
+                own.scanner().enabledTypes());
+    }
+
+    @Test
+    void badFreeTextSettingsAreRejected() {
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(DpdpConfig.FREETEXT_DETECT, "PAN,EMAIL")));
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(DpdpConfig.FREETEXT_DETECT, " , ")));
+        assertThrows(ConfigException.class, () -> new DpdpConfig(props(DpdpConfig.FREETEXT_ENABLED, "yes please")));
     }
 
     @Test

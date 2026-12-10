@@ -1,6 +1,7 @@
 package io.github.tejes49.dpdp.kafka;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -34,6 +35,11 @@ import io.github.tejes49.dpdp.keys.KeyStore;
  *       would hide that mistake.</li>
  * </ul>
  * Tampered or malformed encrypted values also cause a {@link SerializationException}.
+ *
+ * <p>Inline tokens {@code [[enc:v1:...]]} inside longer texts (written in free-text mode,
+ * see {@value DpdpConfig#FREETEXT_ENABLED}) are decrypted the same way, and the rest of the
+ * text is kept: {@code "Call me on [[enc:v1:...]]"} becomes {@code "Call me on 98765 43210"},
+ * or {@code "Call me on [ERASED]"}. This needs no setting.
  *
  * <p>Values that were sent as JSON numbers come back as strings. {@code null} stays
  * {@code null}. Only {@value DpdpConfig#KEYSTORE_CLASS} is read from the configuration.
@@ -119,20 +125,39 @@ public class DpdpDeserializer implements Deserializer<JsonNode> {
         }
     }
 
-    /** Returns the replacement for an encrypted value, or empty if it is not encrypted. */
+    /** Returns the replacement for a text with encrypted parts, or empty if there are none. */
     private Optional<JsonNode> decryptIfEncrypted(JsonNode value) {
-        if (!value.isTextual() || !FieldEncryptor.isEncrypted(value.asText())) {
+        if (!value.isTextual()) {
             return Optional.empty();
         }
-        String encrypted = value.asText();
+        String text = value.asText();
+        if (FieldEncryptor.isEncrypted(text)) { // the whole value (0.1.0 format)
+            return Optional.of(TextNode.valueOf(decryptValue(text)));
+        }
+        List<InlineTokens.Token> tokens = InlineTokens.find(text);
+        if (tokens.isEmpty()) {
+            return Optional.empty();
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        int pos = 0;
+        for (InlineTokens.Token token : tokens) {
+            out.append(text, pos, token.start()).append(decryptValue(token.encrypted()));
+            pos = token.end();
+        }
+        out.append(text, pos, text.length());
+        return Optional.of(TextNode.valueOf(out.toString()));
+    }
+
+    /** Decrypts one {@code enc:v1} value, or returns {@value #ERASED} for a forgotten subject. */
+    private String decryptValue(String encrypted) {
         try {
             String subjectId = FieldEncryptor.subjectIdOf(encrypted);
             Optional<SecretKey> key = keyStore.find(subjectId);
             if (key.isPresent()) {
-                return Optional.of(TextNode.valueOf(FieldEncryptor.decrypt(encrypted, key.get())));
+                return FieldEncryptor.decrypt(encrypted, key.get());
             }
             if (keyStore.isForgotten(subjectId)) {
-                return Optional.of(TextNode.valueOf(ERASED));
+                return ERASED;
             }
             throw new SerializationException("No key for subject '" + subjectId
                     + "' and it was not forgotten: is this the same KeyStore the producer used?");

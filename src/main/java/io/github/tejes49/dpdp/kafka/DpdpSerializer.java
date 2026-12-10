@@ -1,6 +1,7 @@
 package io.github.tejes49.dpdp.kafka;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,7 +17,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 
+import io.github.tejes49.dpdp.crypto.FieldEncryptionException;
 import io.github.tejes49.dpdp.crypto.FieldEncryptor;
+import io.github.tejes49.dpdp.detect.PiiMatch;
 import io.github.tejes49.dpdp.detect.PiiScanner;
 import io.github.tejes49.dpdp.keys.KeyStore;
 import io.github.tejes49.dpdp.keys.SubjectErasedException;
@@ -31,6 +34,16 @@ import io.github.tejes49.dpdp.keys.SubjectErasedException;
  * {@code enc:v1:<subjectId>:<base64>}, encrypted with the subject's key. Numbers that are
  * encrypted become strings. Everything else is left as it is.
  *
+ * <p><b>Free-text mode</b> ({@value DpdpConfig#FREETEXT_ENABLED}, off by default): a text
+ * that is not personal data as a whole, such as {@code "Call me on 98765 43210"}, is searched
+ * for personal data inside it, and only those parts are replaced, by inline tokens:
+ * {@code "Call me on [[enc:v1:C-1001:<base64>]]"}. The part inside {@code [[ ]]} is a normal
+ * {@code enc:v1} value. Whole-field matches keep the 0.1.0 format, without brackets.
+ *
+ * <p>Inline tokens already in a text (for example when a message is sent again) are kept, but
+ * only if they belong to this message's subject and that subject's key decrypts them;
+ * otherwise the send fails. So a fake token typed into a text can never reach consumers.
+ *
  * <p>Accepted values:
  * <ul>
  *   <li>{@code String} or {@code byte[]}: parsed as JSON text;</li>
@@ -41,7 +54,8 @@ import io.github.tejes49.dpdp.keys.SubjectErasedException;
  *
  * <p>The send fails with {@link SerializationException}, rather than letting personal data
  * through unencrypted, if: the JSON is invalid; it contains personal data but no subject ID;
- * the subject ID is itself personal data; or the subject was erased.
+ * the subject ID is itself personal data; or the subject was erased. In free-text mode also
+ * if the subject ID contains {@code [} or {@code ]}, which inline tokens cannot hold.
  *
  * <p>Use it either from properties (Kafka calls {@link #configure}) or by passing an instance
  * built with {@link #DpdpSerializer(KeyStore, PiiScanner, String)} to the producer.
@@ -55,6 +69,7 @@ public class DpdpSerializer implements Serializer<Object> {
     private boolean ownsKeyStore; // true when we created it, so we must close it
     private PiiScanner scanner;
     private String[] subjectPath;
+    private PiiScanner freeTextScanner; // null when free-text mode is off
 
     /** For Kafka: creates an empty serializer that is set up by {@link #configure}. */
     public DpdpSerializer() {
@@ -68,7 +83,22 @@ public class DpdpSerializer implements Serializer<Object> {
      * @param subjectField JSON field holding the subject ID; dots for nested fields
      */
     public DpdpSerializer(KeyStore keyStore, PiiScanner scanner, String subjectField) {
-        setUp(keyStore, scanner, subjectField);
+        this(keyStore, scanner, subjectField, null);
+    }
+
+    /**
+     * Creates a ready-to-use serializer with free-text mode, without {@link #configure}.
+     *
+     * @param keyStore        where subject keys come from
+     * @param scanner         which personal data to look for in whole fields
+     * @param subjectField    JSON field holding the subject ID; dots for nested fields
+     * @param freeTextScanner which personal data to look for inside longer texts, or
+     *                        {@code null} to turn free-text mode off
+     * @since 0.2.0
+     */
+    public DpdpSerializer(KeyStore keyStore, PiiScanner scanner, String subjectField,
+            PiiScanner freeTextScanner) {
+        setUp(keyStore, scanner, subjectField, freeTextScanner);
     }
 
     @Override
@@ -76,7 +106,8 @@ public class DpdpSerializer implements Serializer<Object> {
         DpdpConfig config = new DpdpConfig(configs);
         String subjectField = config.subjectField(); // check settings before starting a key store
         PiiScanner configuredScanner = config.scanner();
-        setUp(config.keyStore(), configuredScanner, subjectField);
+        PiiScanner configuredFreeText = config.freeTextScanner().orElse(null);
+        setUp(config.keyStore(), configuredScanner, subjectField, configuredFreeText);
         this.ownsKeyStore = true;
     }
 
@@ -92,9 +123,11 @@ public class DpdpSerializer implements Serializer<Object> {
         }
     }
 
-    private void setUp(KeyStore keyStore, PiiScanner scanner, String subjectField) {
+    private void setUp(KeyStore keyStore, PiiScanner scanner, String subjectField,
+            PiiScanner freeTextScanner) {
         this.keyStore = Objects.requireNonNull(keyStore, "keyStore");
         this.scanner = Objects.requireNonNull(scanner, "scanner");
+        this.freeTextScanner = freeTextScanner;
         if (subjectField == null || subjectField.isBlank()) {
             throw new IllegalArgumentException("subjectField must not be empty");
         }
@@ -165,17 +198,87 @@ public class DpdpSerializer implements Serializer<Object> {
             }
         }
 
-        /** Returns the encrypted replacement, or empty if the value is not personal data. */
+        /** Returns the encrypted replacement, or empty if the value needs no change. */
         private Optional<JsonNode> encryptIfPii(JsonNode value) {
             if (!value.isTextual() && !value.isIntegralNumber()) {
                 return Optional.empty();
             }
             String text = value.asText();
-            if (FieldEncryptor.isEncrypted(text) || scanner.scan(text).isEmpty()) {
+            if (FieldEncryptor.isEncrypted(text)) {
                 return Optional.empty();
             }
+            if (scanner.scan(text).isPresent()) { // the whole value: 0.1.0 format
+                ensureKey();
+                return Optional.of(TextNode.valueOf(FieldEncryptor.encrypt(subjectId, key, text)));
+            }
+            if (value.isTextual()) {
+                String protectedText = protectText(text);
+                if (!protectedText.equals(text)) {
+                    return Optional.of(TextNode.valueOf(protectedText));
+                }
+            }
+            return Optional.empty();
+        }
+
+        /**
+         * Checks the inline tokens already in the text, and in free-text mode replaces the
+         * personal data between them by new tokens.
+         */
+        private String protectText(String text) {
+            List<InlineTokens.Token> tokens = InlineTokens.find(text);
+            for (InlineTokens.Token token : tokens) {
+                checkExistingToken(token.encrypted());
+            }
+            if (freeTextScanner == null) {
+                return text;
+            }
+            StringBuilder out = new StringBuilder(text.length());
+            int pos = 0;
+            for (InlineTokens.Token token : tokens) {
+                appendProtected(out, text.substring(pos, token.start())); // the plain text before it
+                out.append(text, token.start(), token.end());            // the token, unchanged
+                pos = token.end();
+            }
+            appendProtected(out, text.substring(pos));
+            return out.toString();
+        }
+
+        /** Appends plain text (no tokens in it), with each piece of personal data as a token. */
+        private void appendProtected(StringBuilder out, String plain) {
+            List<PiiMatch> matches = freeTextScanner.findAll(plain);
+            if (matches.isEmpty()) {
+                out.append(plain);
+                return;
+            }
             ensureKey();
-            return Optional.of(TextNode.valueOf(FieldEncryptor.encrypt(subjectId, key, text)));
+            if (!InlineTokens.isUsableSubject(subjectId)) {
+                throw new SerializationException("Subject ID '" + subjectId
+                        + "' contains [ or ], which inline tokens cannot hold");
+            }
+            int pos = 0;
+            for (PiiMatch m : matches) {
+                out.append(plain, pos, m.start());
+                String piece = plain.substring(m.start(), m.end());
+                out.append(InlineTokens.wrap(FieldEncryptor.encrypt(subjectId, key, piece)));
+                pos = m.end();
+            }
+            out.append(plain, pos, plain.length());
+        }
+
+        /** A token already in the text must be this subject's and decrypt with its key. */
+        private void checkExistingToken(String encrypted) {
+            ensureKey();
+            String tokenSubject = FieldEncryptor.subjectIdOf(encrypted);
+            if (!tokenSubject.equals(subjectId)) {
+                throw new SerializationException("Text contains an inline token of another subject ('"
+                        + tokenSubject + "'); only this message's subject is allowed");
+            }
+            try {
+                FieldEncryptor.decrypt(encrypted, key);
+            } catch (FieldEncryptionException e) {
+                throw new SerializationException(
+                        "Text contains an inline token that this subject's key cannot decrypt", e);
+            }
         }
 
         private void ensureKey() {
@@ -202,7 +305,9 @@ public class DpdpSerializer implements Serializer<Object> {
                         + field + "' (must be a non-empty string or whole number)");
             }
             String id = node.asText();
-            if (scanner.scan(id).isPresent() || FieldEncryptor.isEncrypted(id)) {
+            if (scanner.scan(id).isPresent() || FieldEncryptor.isEncrypted(id)
+                    || !InlineTokens.find(id).isEmpty()
+                    || (freeTextScanner != null && !freeTextScanner.findAll(id).isEmpty())) {
                 // The subject ID is stored in plain text inside every encrypted value,
                 // so it must not be personal data itself.
                 throw new SerializationException("Subject ID in field '" + field

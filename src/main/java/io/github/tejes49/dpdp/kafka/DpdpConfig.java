@@ -1,6 +1,7 @@
 package io.github.tejes49.dpdp.kafka;
 
 import java.util.Map;
+import java.util.Optional;
 
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.config.ConfigDef;
@@ -48,6 +49,29 @@ public final class DpdpConfig extends AbstractConfig {
      */
     public static final String KEYSTORE_CLASS = "dpdp.keystore.class";
 
+    /**
+     * Free-text mode, default {@code false}. When {@code true}, text fields that are not
+     * personal data as a whole, such as comments or addresses, are searched for personal data
+     * inside them, and only those parts are encrypted, as inline tokens
+     * {@code [[enc:v1:<subjectId>:<base64>]]}. Fields that are personal data as a whole are
+     * still encrypted in the 0.1.0 format. Consumers need no setting: {@link DpdpDeserializer}
+     * always decrypts inline tokens.
+     *
+     * @since 0.2.0
+     */
+    public static final String FREETEXT_ENABLED = "dpdp.freetext.enabled";
+
+    /**
+     * Which kinds of personal data to look for inside free text, comma-separated, like
+     * {@value #DETECT}. Default: the same types as {@value #DETECT}. Leave PHONE out to stop
+     * plain 10-digit numbers, such as order numbers, being taken for phone numbers in text:
+     * {@code dpdp.freetext.detect=AADHAAR,PAN,UPI}. Only used when {@value #FREETEXT_ENABLED}
+     * is {@code true}.
+     *
+     * @since 0.2.0
+     */
+    public static final String FREETEXT_DETECT = "dpdp.freetext.detect";
+
     static final String DETECT_DEFAULT = "AADHAAR,PAN,UPI,PHONE";
 
     private static final ConfigDef DEFINITION = new ConfigDef()
@@ -58,7 +82,12 @@ public final class DpdpConfig extends AbstractConfig {
                     Importance.MEDIUM, "Comma-separated PII types to encrypt: AADHAAR, PAN, UPI, PHONE, GSTIN "
                     + "(GSTIN is not in the default)")
             .define(KEYSTORE_CLASS, Type.CLASS, InMemoryKeyStore.class, Importance.HIGH,
-                    "KeyStore implementation with a public no-argument constructor");
+                    "KeyStore implementation with a public no-argument constructor")
+            .define(FREETEXT_ENABLED, Type.BOOLEAN, false, Importance.MEDIUM,
+                    "Also encrypt personal data found inside longer text fields, as inline tokens")
+            .define(FREETEXT_DETECT, Type.STRING, null, DpdpConfig::validateOptionalDetect,
+                    Importance.LOW, "Comma-separated PII types to look for inside free text; "
+                    + "default: the same as " + DETECT);
 
     /**
      * Reads and checks the {@code dpdp.*} settings.
@@ -95,6 +124,21 @@ public final class DpdpConfig extends AbstractConfig {
     }
 
     /**
+     * Creates the scanner for free-text mode, if it is on.
+     *
+     * @return a scanner for the types in {@value #FREETEXT_DETECT} (or {@value #DETECT} if that
+     *         is not set), or empty if {@value #FREETEXT_ENABLED} is {@code false}
+     * @since 0.2.0
+     */
+    public Optional<PiiScanner> freeTextScanner() {
+        if (!getBoolean(FREETEXT_ENABLED)) {
+            return Optional.empty();
+        }
+        String types = getString(FREETEXT_DETECT);
+        return Optional.of(PiiScanner.fromConfig(types != null ? types : getString(DETECT)));
+    }
+
+    /**
      * Creates the configured key store. If the class implements Kafka's {@code Configurable}
      * (like {@code KafkaKeyStore}), its {@code configure} method gets all the properties.
      * The caller owns the result and should close it if it is {@link AutoCloseable}.
@@ -121,6 +165,12 @@ public final class DpdpConfig extends AbstractConfig {
      */
     public static ConfigDef configDef() {
         return new ConfigDef(DEFINITION);
+    }
+
+    private static void validateOptionalDetect(String name, Object value) {
+        if (value != null) {
+            validateDetect(name, value);
+        }
     }
 
     private static void validateDetect(String name, Object value) {
