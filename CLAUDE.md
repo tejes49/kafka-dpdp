@@ -10,6 +10,10 @@ It does two jobs:
 Data flow:
 App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or "[ERASED]") -> App
 
+## Status
+- **0.1.0 is released** on Maven Central as `io.github.tejes49:kafka-dpdp:0.1.0`. All phases 0–6 are done (see "0.1.0 history" below).
+- **Now working on 0.2.0.** The pom version is `0.2.0-SNAPSHOT` until the release.
+
 ## About me (the developer)
 - I am a student learning Java, Maven and Kafka through this project.
 - Explain every change you make in simple words: what you did, and why.
@@ -24,25 +28,45 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - Crypto: only Java built-ins (AES/GCM/NoPadding, SecureRandom, KeyGenerator). Never invent crypto.
 
 ## Packages
-- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, PiiScanner
-- `crypto/`  FieldEncryptor (AES-256-GCM, random 12-byte IV, Base64). Stored format: `enc:v1:<subjectId>:<base64(iv+ciphertext)>`
-- `keys/`    KeyStore interface (getOrCreate, find -> Optional, forget), InMemoryKeyStore, later KafkaKeyStore (compacted topic `dpdp-keys`, tombstone on forget, keys wrapped with a master key)
-- `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class)
+- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, PiiScanner. Planned for 0.2.0: GstinDetector (checked before PAN), `PiiDetector.findAll(text)` for matches inside free text
+- `crypto/`  FieldEncryptor (AES-256-GCM, random 12-byte IV, Base64). Stored format: `enc:v1:<subjectId>:<base64(iv+ciphertext)>` (must stay readable in every later version)
+- `keys/`    KeyStore interface (getOrCreate, find -> Optional, forget, isForgotten), InMemoryKeyStore, KafkaKeyStore (compacted topic `dpdp-keys`, ERASED marker record on forget (not a tombstone), keys wrapped with a master key from `DPDP_MASTER_KEY`)
+- `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class). Planned for 0.2.0: `dpdp.freetext.enabled` (default false); `dpdp.detect` will also accept GSTIN
 
-## Build plan (current phase marked)
+Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn verify`.
+
+## 0.2.0 plan (current step marked)
+- [ ] Step 1: GstinDetector  <-- NEXT
+  - 15 characters: 2-digit state code, the 10-character PAN inside it, an entity number, usually `Z`, and a mod-36 check character.
+  - Ordered before PAN in PiiScanner, because a GSTIN contains a PAN.
+- [ ] Step 2: `findAll(String text)` as a default method on PiiDetector
+  - Returns every match with its start and end position. Uses digit/word boundaries.
+  - Resolves overlaps: the longest match wins, and a GSTIN wins over the PAN inside it.
+- [ ] Step 3: `dpdp.freetext.enabled`, default false
+  - When on, the serializer encrypts only the PII part of text fields, using an inline token. The deserializer decrypts tokens inside text and shows `[ERASED]` for forgotten subjects.
+  - Must limit false matches, especially phone numbers.
+- [ ] Step 4: Backward-compatibility test
+  - A fixed ciphertext made by 0.1.0 must still decrypt in 0.2.0.
+- [ ] Step 5: Release
+  - Maven Wrapper, CHANGELOG.md, README updates (GSTIN, free-text mode and its limits), version 0.2.0, then release.
+
+## Rules
+- Never put real Aadhaar/PAN numbers in code, tests or Git. Use checksum-valid sample numbers like 234567890124.
+- Keep the public API small and documented with Javadoc.
+- Update the checklist above when a step is done.
+- Never add Co-Authored-By or any Claude trailer to commit messages.
+- This is Windows: never create files named con, nul, aux or prn, and never redirect output to them.
+- Never put secrets (Sonatype token, GPG key or passphrase, master key) in the project.
+- Don't break 0.1.0 users: keep public APIs and config names compatible, and keep old encrypted data readable.
+- Keep explaining every change to me in simple words, one step at a time.
+
+## 0.1.0 history
 - [x] Phase 0: Maven project setup, Java 17, JUnit 5, `mvn test` passes
 - [x] Phase 1: PII detectors + unit tests
 - [x] Phase 2: FieldEncryptor + tests (roundtrip, random IV, wrong key fails, tamper fails)
 - [x] Phase 3: KeyStore + InMemoryKeyStore + forget() + ErasureListener + thread-safety test
 - [x] Phase 4: DpdpSerializer / DpdpDeserializer for JSON (nested fields too)
 - [x] Phase 5: KafkaKeyStore + Testcontainers integration test (*IT.java, failsafe plugin)
-- [ ] Phase 6: README, docker-compose demo, GitHub Actions CI, publish 0.1.0 to Maven Central  <-- NEXT
-
-Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn verify`.
+- [x] Phase 6: README, docker-compose demo, GitHub Actions CI, publish 0.1.0 to Maven Central
 
 Minimum version to publish first (0.1.0): Phases 1-4 with Aadhaar + PAN and InMemoryKeyStore.
-
-## Rules
-- Never put real Aadhaar/PAN numbers in code, tests or Git. Use checksum-valid sample numbers like 234567890124.
-- Keep the public API small and documented with Javadoc.
-- Update the checklist above when a phase is done.
