@@ -15,5 +15,11 @@ public enum PiiType {
     UPI,
 
     /** Indian mobile phone number. */
-    PHONE
+    PHONE,
+
+    /**
+     * 15-character GST Identification Number, which contains the holder's PAN.
+     * Added in 0.2.0. Not in the default {@code dpdp.detect} list: enable it explicitly.
+     */
+    GSTIN
 }

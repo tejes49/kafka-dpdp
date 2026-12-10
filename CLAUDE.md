@@ -28,18 +28,19 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - Crypto: only Java built-ins (AES/GCM/NoPadding, SecureRandom, KeyGenerator). Never invent crypto.
 
 ## Packages
-- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, PiiScanner. Planned for 0.2.0: GstinDetector (checked before PAN), `PiiDetector.findAll(text)` for matches inside free text
+- `detect/`  PiiType enum, PiiDetector interface, AadhaarDetector (12 digits, first 2-9, Verhoeff checksum), PanDetector, UpiDetector, PhoneDetector, GstinDetector (0.2.0, opt-in, mod-36 check character, checked before PAN), PiiScanner. Planned for 0.2.0: `PiiDetector.findAll(text)` for matches inside free text
 - `crypto/`  FieldEncryptor (AES-256-GCM, random 12-byte IV, Base64). Stored format: `enc:v1:<subjectId>:<base64(iv+ciphertext)>` (must stay readable in every later version)
 - `keys/`    KeyStore interface (getOrCreate, find -> Optional, forget, isForgotten), InMemoryKeyStore, KafkaKeyStore (compacted topic `dpdp-keys`, ERASED marker record on forget (not a tombstone), keys wrapped with a master key from `DPDP_MASTER_KEY`)
-- `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class). Planned for 0.2.0: `dpdp.freetext.enabled` (default false); `dpdp.detect` will also accept GSTIN
+- `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class). `dpdp.detect` also accepts GSTIN since 0.2.0 (not in the default). Planned for 0.2.0: `dpdp.freetext.enabled` (default false)
 
 Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn verify`.
 
 ## 0.2.0 plan (current step marked)
-- [ ] Step 1: GstinDetector  <-- NEXT
+- [x] Step 1: GstinDetector
   - 15 characters: 2-digit state code, the 10-character PAN inside it, an entity number, usually `Z`, and a mod-36 check character.
   - Ordered before PAN in PiiScanner, because a GSTIN contains a PAN.
-- [ ] Step 2: `findAll(String text)` as a default method on PiiDetector
+  - Decision: GSTIN is opt-in. Default `dpdp.detect` and `PiiScanner.allTypes()` stay the four 0.1.0 types.
+- [ ] Step 2: `findAll(String text)` as a default method on PiiDetector  <-- NEXT
   - Returns every match with its start and end position. Uses digit/word boundaries.
   - Resolves overlaps: the longest match wins, and a GSTIN wins over the PAN inside it.
 - [ ] Step 3: `dpdp.freetext.enabled`, default false

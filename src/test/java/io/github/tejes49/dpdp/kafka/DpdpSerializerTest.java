@@ -117,6 +117,26 @@ class DpdpSerializerTest {
     }
 
     @Test
+    void gstinIsLeftAloneByDefaultLikeIn010() throws Exception {
+        String message = "{\"customerId\":\"C-1001\",\"gstin\":\"27ABCPE1234F1ZB\"}"; // made-up sample
+
+        JsonNode out = json(serializer.serialize(TOPIC, message));
+
+        assertEquals("27ABCPE1234F1ZB", out.get("gstin").asText());
+    }
+
+    @Test
+    void gstinIsEncryptedWhenEnabled() throws Exception {
+        DpdpSerializer withGstin = new DpdpSerializer(
+                keyStore, PiiScanner.fromConfig("AADHAAR,PAN,UPI,PHONE,GSTIN"), "customerId");
+        String message = "{\"customerId\":\"C-1001\",\"gstin\":\"27ABCPE1234F1ZB\"}"; // made-up sample
+
+        JsonNode out = json(withGstin.serialize(TOPIC, message));
+
+        assertEquals("27ABCPE1234F1ZB", decrypt(out.get("gstin")));
+    }
+
+    @Test
     void encryptsOnlyTheEnabledTypes() throws Exception {
         DpdpSerializer aadhaarOnly = new DpdpSerializer(
                 keyStore, new PiiScanner(EnumSet.of(PiiType.AADHAAR)), "customerId");

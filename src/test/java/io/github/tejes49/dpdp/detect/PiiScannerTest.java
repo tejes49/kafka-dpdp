@@ -20,6 +20,7 @@ class PiiScannerTest {
     private static final String PAN = "ABCPE1234F";
     private static final String UPI = "ravi.kumar@okaxis";
     private static final String PHONE = "+91 98765 43210";
+    private static final String GSTIN = "27ABCPE1234F1ZB"; // made-up, checksum-valid
 
     /**
      * "91" + a mobile number, with a last digit chosen so it is ALSO a valid Aadhaar.
@@ -43,6 +44,41 @@ class PiiScannerTest {
         assertEquals(Optional.of(PiiType.PAN), scanner.scan(PAN));
         assertEquals(Optional.of(PiiType.UPI), scanner.scan(UPI));
         assertEquals(Optional.of(PiiType.PHONE), scanner.scan(PHONE));
+    }
+
+    // ---- GSTIN (0.2.0, opt-in) ----
+
+    @Test
+    void findsGstinWhenEnabled() {
+        PiiScanner scanner = new PiiScanner(EnumSet.allOf(PiiType.class));
+
+        assertEquals(Optional.of(PiiType.GSTIN), scanner.scan(GSTIN));
+        assertEquals(Optional.of(PiiType.PAN), scanner.scan(PAN), "a plain PAN is still a PAN");
+    }
+
+    @Test
+    void allTypesKeepsTheFourTypesFrom010() {
+        PiiScanner scanner = PiiScanner.allTypes();
+
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN, PiiType.UPI, PiiType.PHONE), scanner.enabledTypes());
+        assertEquals(Optional.empty(), scanner.scan(GSTIN), "GSTIN is opt-in");
+    }
+
+    @Test
+    void gstinIsCheckedBeforePan() {
+        PiiScanner scanner = new PiiScanner(EnumSet.allOf(PiiType.class));
+
+        assertEquals(List.of(PiiType.AADHAAR, PiiType.GSTIN, PiiType.PAN, PiiType.UPI, PiiType.PHONE),
+                scanner.checkOrder());
+    }
+
+    @Test
+    void fromConfigAcceptsGstin() {
+        PiiScanner scanner = PiiScanner.fromConfig("pan, gstin");
+
+        assertEquals(EnumSet.of(PiiType.PAN, PiiType.GSTIN), scanner.enabledTypes());
+        assertEquals(List.of(PiiType.GSTIN, PiiType.PAN), scanner.checkOrder());
+        assertEquals(Optional.of(PiiType.GSTIN), scanner.scan(GSTIN));
     }
 
     @ParameterizedTest

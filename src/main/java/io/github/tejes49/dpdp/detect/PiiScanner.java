@@ -13,9 +13,10 @@ import java.util.stream.Collectors;
  * Decides which kind of personal data, if any, a field value is.
  *
  * <p>Detectors always run in this fixed order, and the first match wins:
- * <b>Aadhaar &rarr; PAN &rarr; UPI &rarr; Phone</b>. The order matters because one value can
+ * <b>Aadhaar &rarr; GSTIN &rarr; PAN &rarr; UPI &rarr; Phone</b>. The order matters because one value can
  * look like two types: for example {@code 91} + a mobile number is 12 digits and may also
  * pass the Aadhaar checksum. Aadhaar is checked first because it is the most sensitive.
+ * GSTIN comes before PAN because every GSTIN contains a PAN.
  *
  * <p>Only the enabled types are checked. The order stays the same no matter in which
  * order the types are given.
@@ -27,6 +28,7 @@ public final class PiiScanner {
     /** All built-in detectors, in the fixed order they run. */
     private static final List<PiiDetector> ALL_IN_ORDER = List.of(
             new AadhaarDetector(),
+            new GstinDetector(), // before PAN: a GSTIN contains a PAN
             new PanDetector(),
             new UpiDetector(),
             new PhoneDetector());
@@ -50,13 +52,21 @@ public final class PiiScanner {
                 .collect(Collectors.toUnmodifiableList());
     }
 
+    /** The default types: the four from 0.1.0. Types added later are opt-in. */
+    static final Set<PiiType> DEFAULT_TYPES =
+            Collections.unmodifiableSet(EnumSet.of(PiiType.AADHAAR, PiiType.PAN, PiiType.UPI, PiiType.PHONE));
+
     /**
-     * Creates a scanner for Aadhaar, PAN, UPI and phone numbers.
+     * Creates a scanner for Aadhaar, PAN, UPI and phone numbers: the default types.
      *
-     * @return a scanner that checks every built-in type
+     * <p>Despite its name, this does <em>not</em> include types added after 0.1.0, such as
+     * {@link PiiType#GSTIN}, so that upgrading does not change what gets encrypted. To check
+     * every type, use {@code new PiiScanner(EnumSet.allOf(PiiType.class))}.
+     *
+     * @return a scanner for the default types
      */
     public static PiiScanner allTypes() {
-        return new PiiScanner(EnumSet.allOf(PiiType.class));
+        return new PiiScanner(DEFAULT_TYPES);
     }
 
     /**
@@ -112,5 +122,10 @@ public final class PiiScanner {
      */
     public Set<PiiType> enabledTypes() {
         return enabled;
+    }
+
+    /** For tests: the enabled types in the order they are checked. */
+    List<PiiType> checkOrder() {
+        return detectors.stream().map(PiiDetector::type).collect(Collectors.toUnmodifiableList());
     }
 }

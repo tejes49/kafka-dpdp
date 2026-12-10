@@ -39,7 +39,9 @@ class DpdpConfigTest {
         DpdpConfig config = new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "customerId"));
 
         assertEquals("customerId", config.subjectField());
-        assertEquals(EnumSet.allOf(PiiType.class), config.scanner().enabledTypes());
+        // Exactly the 0.1.0 types: new types such as GSTIN are opt-in, so upgrading changes nothing.
+        assertEquals(EnumSet.of(PiiType.AADHAAR, PiiType.PAN, PiiType.UPI, PiiType.PHONE),
+                config.scanner().enabledTypes());
         assertInstanceOf(InMemoryKeyStore.class, config.keyStore());
     }
 
@@ -60,6 +62,15 @@ class DpdpConfigTest {
         DpdpConfig config = new DpdpConfig(props(DpdpConfig.SUBJECT_FIELD, "customerId"));
 
         assertNotSame(config.keyStore(), config.keyStore());
+    }
+
+    @Test
+    void gstinCanBeEnabled() {
+        DpdpConfig config = new DpdpConfig(props(
+                DpdpConfig.SUBJECT_FIELD, "customerId",
+                DpdpConfig.DETECT, "AADHAAR,PAN,UPI,PHONE,GSTIN"));
+
+        assertEquals(EnumSet.allOf(PiiType.class), config.scanner().enabledTypes());
     }
 
     @Test

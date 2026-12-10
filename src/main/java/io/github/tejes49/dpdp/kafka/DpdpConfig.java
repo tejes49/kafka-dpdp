@@ -32,7 +32,11 @@ public final class DpdpConfig extends AbstractConfig {
      */
     public static final String SUBJECT_FIELD = "dpdp.subject.field";
 
-    /** Which kinds of personal data to encrypt, comma-separated. Default: all of them. */
+    /**
+     * Which kinds of personal data to encrypt, comma-separated: AADHAAR, PAN, UPI, PHONE, GSTIN.
+     * Default: {@code AADHAAR,PAN,UPI,PHONE}. GSTIN (added in 0.2.0) is opt-in, so upgrading
+     * does not change what gets encrypted: {@code dpdp.detect=AADHAAR,PAN,UPI,PHONE,GSTIN}.
+     */
     public static final String DETECT = "dpdp.detect";
 
     /**
@@ -51,7 +55,8 @@ public final class DpdpConfig extends AbstractConfig {
                     new ConfigDef.NonEmptyString(), Importance.HIGH,
                     "JSON field holding the subject ID; dots for nested fields, e.g. customer.id")
             .define(DETECT, Type.STRING, DETECT_DEFAULT, DpdpConfig::validateDetect,
-                    Importance.MEDIUM, "Comma-separated PII types to encrypt: AADHAAR, PAN, UPI, PHONE")
+                    Importance.MEDIUM, "Comma-separated PII types to encrypt: AADHAAR, PAN, UPI, PHONE, GSTIN "
+                    + "(GSTIN is not in the default)")
             .define(KEYSTORE_CLASS, Type.CLASS, InMemoryKeyStore.class, Importance.HIGH,
                     "KeyStore implementation with a public no-argument constructor");
 
