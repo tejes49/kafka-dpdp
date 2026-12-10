@@ -49,9 +49,9 @@ Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn 
   - The deserializer always decrypts tokens (no consumer setting) and shows `[ERASED]` for forgotten subjects.
   - `dpdp.freetext.detect` (default = `dpdp.detect`) lets users leave PHONE out of free text.
   - Tokens already in a text must belong to the message's subject and decrypt with its key, or the send fails (in both modes). Subject IDs used in tokens can't contain `[` or `]`.
-- [ ] Step 4: Backward-compatibility test  <-- NEXT
-  - A fixed ciphertext made by 0.1.0 must still decrypt in 0.2.0.
-- [ ] Step 5: Release
+- [x] Step 4: Backward-compatibility test
+  - `keys/Release010CompatibilityTest`: fixtures made once by the released 0.1.0 jar (whole-field `enc:v1` value, a full serialized message, a wrapped key record, the ERASED marker) with fixed TEST-ONLY keys. Never regenerate or edit them; if it fails, fix the change, not the test.
+- [ ] Step 5: Release  <-- NEXT
   - Maven Wrapper, CHANGELOG.md, README updates (GSTIN, free-text mode and its limits), version 0.2.0, then release.
 
 ## Rules
