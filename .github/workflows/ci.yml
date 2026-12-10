@@ -26,8 +26,9 @@ jobs:
           java-version: ${{ matrix.java }}
           cache: maven
 
+      # ./mvnw = the Maven Wrapper: always the Maven version pinned in .mvn/wrapper.
       # verify = compile, unit tests (surefire), jar, integration tests with Testcontainers
       # (failsafe). GitHub's Ubuntu runners have Docker, so the real Kafka broker can start.
       # The "release" profile is not active, so no GPG key is needed here.
       - name: Build and test
-        run: mvn -B -ntp verify
+        run: ./mvnw -B -ntp verify

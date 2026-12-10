@@ -12,7 +12,7 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 
 ## Status
 - **0.1.0 is released** on Maven Central as `io.github.tejes49:kafka-dpdp:0.1.0`. All phases 0–6 are done (see "0.1.0 history" below).
-- **Now working on 0.2.0.** The pom version is `0.2.0-SNAPSHOT` until the release.
+- **0.2.0 is ready but not published.** The pom version is `0.2.0`. Only the release itself is left (Step 5).
 
 ## About me (the developer)
 - I am a student learning Java, Maven and Kafka through this project.
@@ -33,7 +33,7 @@ App -> DpdpSerializer (find + encrypt) -> Kafka -> DpdpDeserializer (decrypt, or
 - `keys/`    KeyStore interface (getOrCreate, find -> Optional, forget, isForgotten), InMemoryKeyStore, KafkaKeyStore (compacted topic `dpdp-keys`, ERASED marker record on forget (not a tombstone), keys wrapped with a master key from `DPDP_MASTER_KEY`)
 - `kafka/`   DpdpSerializer, DpdpDeserializer, DpdpConfig (dpdp.subject.field, dpdp.detect, dpdp.keystore.class). `dpdp.detect` also accepts GSTIN since 0.2.0 (not in the default). Since 0.2.0: `dpdp.freetext.enabled` (default false) and `dpdp.freetext.detect` (default = dpdp.detect); InlineTokens (package-private) parses `[[enc:v1:<subjectId>:<base64>]]`
 
-Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn verify`.
+Unit tests: `./mvnw test` (Windows: `mvnw.cmd test`). Integration tests (*IT.java, need Docker running): `./mvnw verify`. The Maven Wrapper pins Maven 3.9.12 (with a SHA-256 check).
 
 ## 0.2.0 plan (current step marked)
 - [x] Step 1: GstinDetector
@@ -51,8 +51,9 @@ Unit tests: `mvn test`. Integration tests (*IT.java, need Docker running): `mvn 
   - Tokens already in a text must belong to the message's subject and decrypt with its key, or the send fails (in both modes). Subject IDs used in tokens can't contain `[` or `]`.
 - [x] Step 4: Backward-compatibility test
   - `keys/Release010CompatibilityTest`: fixtures made once by the released 0.1.0 jar (whole-field `enc:v1` value, a full serialized message, a wrapped key record, the ERASED marker) with fixed TEST-ONLY keys. Never regenerate or edit them; if it fails, fix the change, not the test.
-- [ ] Step 5: Release  <-- NEXT
-  - Maven Wrapper, CHANGELOG.md, README updates (GSTIN, free-text mode and its limits), version 0.2.0, then release.
+- [ ] Step 5: Release  <-- NEXT (only publishing is left)
+  - [x] Maven Wrapper (CI uses `./mvnw`; `.gitattributes` keeps `mvnw` LF), CHANGELOG.md, README updates (GSTIN, findAll, free-text mode, `dpdp.freetext.detect`, the token and limits), version 0.2.0
+  - [ ] Run `./mvnw verify` with Docker, set the 0.2.0 date in CHANGELOG.md, `./mvnw clean`, tag `v0.2.0`, publish to Maven Central (`-P release deploy`), then bump to 0.3.0-SNAPSHOT
 
 ## Rules
 - Never put real Aadhaar/PAN numbers in code, tests or Git. Use checksum-valid sample numbers like 234567890124.

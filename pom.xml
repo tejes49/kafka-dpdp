@@ -5,7 +5,7 @@
 
   <groupId>io.github.tejes49</groupId>
   <artifactId>kafka-dpdp</artifactId>
-  <version>0.2.0-SNAPSHOT</version>
+  <version>0.2.0</version>
   <packaging>jar</packaging>
 
   <!-- Project information. Maven Central rejects a release without name, description, url,
@@ -183,7 +183,7 @@
       <id>release</id>
       <build>
         <plugins>
-          <!-- kafka-dpdp-0.1.0-sources.jar: required by Central. -->
+          <!-- kafka-dpdp-<version>-sources.jar: required by Central. -->
           <plugin>
             <artifactId>maven-source-plugin</artifactId>
             <version>3.4.0</version>
@@ -197,7 +197,7 @@
             </executions>
           </plugin>
 
-          <!-- kafka-dpdp-0.1.0-javadoc.jar: required by Central. -->
+          <!-- kafka-dpdp-<version>-javadoc.jar: required by Central. -->
           <plugin>
             <artifactId>maven-javadoc-plugin</artifactId>
             <version>3.12.0</version>

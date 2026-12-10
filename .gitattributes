@@ -1,0 +1,4 @@
+# Keep script line endings fixed, whatever the OS: a shell script with Windows line endings
+# fails on Linux/macOS, and a .cmd file needs Windows line endings.
+mvnw   text eol=lf
+*.cmd  text eol=crlf
